@@ -21,6 +21,21 @@ file, so nothing you do locally touches production.
 
 ## Check and deploy
 
+The Checks workflow validates pull requests. Pushes to `main` that change
+`lighthouse-frontend/` or the workflow also deploy after checks pass. In
+GitHub Actions, run **Checks** on `main` to retry a release manually.
+Production deploys run one at a time and skip superseded builds. Each release
+applies pending D1 migrations, publishes the Worker and verifies the live
+bundle and journal API. Keep migrations compatible with the previous Worker
+because a failed deployment can leave the updated schema in use.
+
+The GitHub `production` environment needs a `CLOUDFLARE_API_TOKEN` secret
+with Workers Scripts Edit and D1 Edit for the Faros account, plus the
+`CLOUDFLARE_ACCOUNT_ID` variable. The Worker retains its existing `JWT_SECRET`.
+Keep the workflow database ID in sync with `cloudflare.config.ts`.
+
+For local checks or a manual deployment with the Cloudflare CLI:
+
 ```sh
 npm run check    # typecheck, lint, API tests
 npm run deploy   # build and deploy to Cloudflare

@@ -1,6 +1,7 @@
 {
   "compilerOptions": {
     "composite": true,
+    "resolveJsonModule": true,
     "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.test.tsbuildinfo",
     "target": "ES2022",
     "lib": [
@@ -21,7 +22,16 @@
     "noUnusedParameters": true
   },
   "include": [
+    "public/data/lighthouses/index.json",
     "test",
+    "src/components/features/lighthouses/collectionUtils.ts",
+    "src/components/features/lighthouses/countryCatalog.ts",
+    "src/utils/map.ts",
+    "src/utils/api.ts",
+    "src/utils/lighthouseData.ts",
+    "src/utils/lighthouseSearch.ts",
+    "src/utils/mapPosition.ts",
+    "src/types.ts",
     "worker",
     ".cloudflare/types",
     "cloudflare.config.ts"

@@ -6,7 +6,7 @@ import {
   toMapData,
   type LighthouseDetailShard,
   type LighthouseIndex,
-} from "./lighthouseData";
+} from "./lighthouseData.ts";
 
 // The API is served by the same Worker as the app, under /api. The browser
 // sends the session cookie on its own, so no token is handled here.
@@ -102,8 +102,9 @@ export const getCachedLighthouse = (id: string): Lighthouse | undefined =>
 // Details live in static shard files, so hovering a marker can start the
 // load that the click then reuses.
 export const getLighthouseByID = async (id: string): Promise<Lighthouse> => {
-  const lighthouse = (await loadDetailShard(getDetailShard(id)))[id];
-  if (!lighthouse) {
+  const shard = await loadDetailShard(getDetailShard(id));
+  const lighthouse = shard[id];
+  if (!Object.prototype.hasOwnProperty.call(shard, id) || !lighthouse) {
     throw new Error('Lighthouse not found');
   }
   return lighthouse;
@@ -113,7 +114,10 @@ export const getLighthouseByID = async (id: string): Promise<Lighthouse> => {
 // longer in the dataset.
 export const getLighthousesByIDs = async (ids: string[]): Promise<Lighthouse[]> => {
   const results = await Promise.all(
-    ids.map((id) => getLighthouseByID(id).catch(() => null)),
+    ids.map(async (id) => {
+      const shard = await loadDetailShard(getDetailShard(id));
+      return Object.prototype.hasOwnProperty.call(shard, id) ? shard[id] : null;
+    }),
   );
   return results.filter((lighthouse): lighthouse is Lighthouse => lighthouse !== null);
 };
@@ -130,6 +134,7 @@ export const removeVisitedLighthouse = lighthouseMutation('/user/lighthouses', '
 
 export const getWishlist = async () =>
   getLighthousesByIDs((await getUserMapState()).wishlist_ids);
+export const restoreWishlist = lighthouseMutation('/user/wishlist/restore', 'POST');
 export const addToWishlist = lighthouseMutation('/user/wishlist', 'POST');
 export const removeFromWishlist = lighthouseMutation('/user/wishlist', 'DELETE');
 

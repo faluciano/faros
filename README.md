@@ -10,7 +10,18 @@ Web app to track visited lighthouses around the world with a map to display visi
 - [x] Social features: friends and friend requests
 - [x] Combined friend/personal lighthouse maps
 - [x] Lighthouse wishlist functionality
-- [ ] Lighthouse visit photo upload
+- [x] Lighthouse search, nearby results, shareable links and a list view without WebGL
+- [x] Collection filters, country progress, milestones and undo
+- [x] Private visit journal with dates, notes and personal photos
+
+Open **Visited** and select **Log visit** on a saved lighthouse. Removing a
+lighthouse from Visited keeps its journal private and intact. Mark it visited
+again to access those entries. Delete an entry in the journal to erase it and
+its attached photo.
+
+For existing installations, apply the D1 migrations through
+`0002_visit_journal.sql` before deploying the updated Worker. The journal
+uses D1 for resized JPEGs and requires no additional storage binding.
 
 ## 🏗️ Architecture
 

@@ -13,12 +13,15 @@ bun run scripts/<script>.ts        # change the data
 bun run scripts/export_static.ts   # working database -> published files
 ```
 
-Then review the diff under `public/data/lighthouses/`, commit it, and deploy.
+Both export and search index regeneration update the collection summary in
+`lighthouse-frontend/src/components/features/lighthouses/countryCatalog.ts`.
+Review and commit that file alongside the published data.
 
 | Script | What it does |
 | --- | --- |
 | `load_work_db.ts` | Rebuilds the working database from the published files |
-| `export_static.ts` | Writes the working database back out as the published files |
+| `export_static.ts` | Writes the working database back out as the published files (`index.json`, `search.json`, and `details/`) |
+| `generate_search_index.ts` | Rebuilds `public/data/lighthouses/search.json` directly from the published `details/` shards (runs with Node 24+ or Bun) |
 | `populate_data.ts` | Imports lighthouses from the OpenStreetMap extract in `global_lighthouses.json` |
 | `enrich_wikidata.ts` | Fills in height, year built and descriptions from Wikidata |
 | `find_photos.ts` | Searches Wikimedia Commons for a photo of each lighthouse that has none, accepting only photos taken within 300 m whose title says they show a lighthouse. Run with `--apply` afterwards to write the results, then `repair_images.ts` |

@@ -1,9 +1,11 @@
+import LighthouseSearch from "../search/LighthouseSearch";
+import LighthouseFallbackList from "../search/LighthouseFallbackList";
 import { useRef } from "react";
 import { Layer, Map, Source, type MapRef } from "react-map-gl/maplibre";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { useLighthouse } from "../../../hooks/useLighthouse";
 import { useLighthouseSelection } from "../../../hooks/useLighthouseSelection";
-import { MAP_DEFAULTS, MAP_STYLE_URL } from "../../../utils/map";
+import { MAP_STYLE_URL } from "../../../utils/map";
 import { isWebGLSupported } from "../../../utils/webgl";
 import PageState from "../../layout/PageState";
 import LighthousePopup from "./LighthousePopup";
@@ -21,38 +23,41 @@ const INTERACTIVE_LAYER_IDS = [clusterLayer.id, ...POINT_LAYER_IDS];
 
 const LighthouseMap = () => {
   const mapRef = useRef<MapRef>(null);
-  const { mapData, isLoading, error } = useLighthouse();
-  const { selection, clearSelection, handleMapClick, handleMouseMove, cursor } =
+  const { mapData, isLoading, error, retry } = useLighthouse();
+  const { selection, clearSelection, handleMapClick, handleMouseMove, cursor,
+    selectLighthouse, flyToLocation, initialViewState, handleMapLoad, handleMoveEnd,
+    notFoundId, dismissNotFound } =
     useLighthouseSelection(mapRef, {
+      mapData,
       pointLayerIDs: POINT_LAYER_IDS,
       clusterSources: CLUSTER_SOURCES,
     });
 
   if (!isWebGLSupported()) {
-    return (
-      <PageState
-        title="Map unavailable"
-        message="Your browser or device does not support WebGL. Enable hardware acceleration or try a different device."
-      />
-    );
+    return <LighthouseFallbackList />;
   }
   if (error) {
-    return <PageState title="Unable to load the lighthouse map" message={error.message} tone="error" />;
+    return <PageState title="Unable to load the lighthouse map" message={error.message} tone="error" onRetry={retry} />;
   }
   if (isLoading || !mapData) {
     return <PageState title="Loading lighthouse map..." />;
   }
 
   return (
-    <div className="relative h-[calc(100vh-4rem)]">
+    <div className="relative h-[calc(100dvh-4rem)]">
+      <LighthouseSearch
+        onSelectLighthouse={selectLighthouse}
+        onLocateUser={(location) => { clearSelection(); flyToLocation(location); }}
+        selectedId={selection?.id}
+        notFoundId={notFoundId}
+        onDismissNotFound={dismissNotFound}
+      />
       <Map
         ref={mapRef}
         mapStyle={MAP_STYLE_URL}
-        initialViewState={{
-          latitude: MAP_DEFAULTS.CENTER.latitude,
-          longitude: MAP_DEFAULTS.CENTER.longitude,
-          zoom: MAP_DEFAULTS.ZOOM,
-        }}
+        initialViewState={initialViewState}
+        onLoad={handleMapLoad}
+        onMoveEnd={handleMoveEnd}
         style={{ width: "100%", height: "100%" }}
         onClick={handleMapClick}
         onMouseMove={handleMouseMove}
@@ -78,6 +83,7 @@ const LighthouseMap = () => {
           <LighthousePopup
             selection={selection}
             onClose={clearSelection}
+            onRetry={() => void selectLighthouse(selection, { camera: "none" })}
             isAuthenticated={false}
           />
         ) : null}
