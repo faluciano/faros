@@ -5,6 +5,7 @@
 //
 // It only reads from the working database. Commit the files it writes.
 
+import { writeCountryCatalog } from "./write_country_catalog.ts";
 import { mkdirSync, rmSync, writeFileSync } from "fs";
 import { join } from "path";
 import { client } from "./client";
@@ -15,6 +16,10 @@ import {
   type LighthouseDetailShard,
   type LighthouseIndex,
 } from "../lighthouse-frontend/src/utils/lighthouseData";
+import {
+  buildSearchIndex,
+  SEARCH_INDEX_FILE,
+} from "../lighthouse-frontend/src/utils/lighthouseSearch";
 import type { Lighthouse } from "../lighthouse-frontend/src/types";
 
 const outputDirectory = join(process.cwd(), "lighthouse-frontend", "public", "data", "lighthouses");
@@ -38,6 +43,7 @@ async function run() {
 
   const index: LighthouseIndex = { points: [] };
   const shards: LighthouseDetailShard[] = Array.from({ length: DETAIL_SHARD_COUNT }, () => ({}));
+  const searchRecords: Lighthouse[] = [];
   let skipped = 0;
 
   for (const row of result.rows) {
@@ -68,17 +74,23 @@ async function run() {
     };
     index.points.push([id, lighthouse.longitude, lighthouse.latitude]);
     shards[getDetailShard(id)][id] = lighthouse;
+    searchRecords.push(lighthouse);
   }
+
+  const searchIndex = buildSearchIndex(searchRecords);
 
   rmSync(outputDirectory, { recursive: true, force: true });
   mkdirSync(join(outputDirectory, "details"), { recursive: true });
   writeFileSync(join(outputDirectory, "index.json"), JSON.stringify(index));
+  writeFileSync(join(outputDirectory, SEARCH_INDEX_FILE), JSON.stringify(searchIndex));
+  writeCountryCatalog(searchRecords);
   shards.forEach((shard, shardNumber) => {
     writeFileSync(join(outputDirectory, getDetailShardFile(shardNumber)), JSON.stringify(shard));
   });
 
   const sizes = shards.map((shard) => Object.keys(shard).length);
   console.log(`Exported ${index.points.length} lighthouses (${skipped} skipped for bad IDs or coordinates).`);
+  console.log(`Search index holds ${searchIndex.items.length} lighthouses across ${searchIndex.countries.length} countries.`);
   console.log(`Detail shards hold ${Math.min(...sizes)} to ${Math.max(...sizes)} lighthouses each.`);
 }
 

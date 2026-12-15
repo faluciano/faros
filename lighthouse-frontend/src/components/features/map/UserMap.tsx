@@ -1,3 +1,5 @@
+import LighthouseSearch from "../search/LighthouseSearch";
+import LighthouseFallbackList from "../search/LighthouseFallbackList";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Layer, Map, Source, type MapRef } from "react-map-gl/maplibre";
 import type { FeatureCollection, Point } from "geojson";
@@ -13,8 +15,8 @@ import { useLighthouseSelection } from "../../../hooks/useLighthouseSelection";
 import { getFriends, getFriendVisitedIDs, getUserMapState } from "../../../utils/api";
 import {
   DEFAULT_FILTERS,
+  markerCategory,
   type FilterState,
-  MAP_DEFAULTS,
   MAP_STYLE_URL,
 } from "../../../utils/map";
 import { isWebGLSupported } from "../../../utils/webgl";
@@ -60,19 +62,26 @@ const INTERACTIVE_LAYER_IDS = [clusterLayer.id, friendClusterLayer.id, ...POINT_
 
 const UserMap = () => {
   const mapRef = useRef<MapRef>(null);
-  const visitedOverridesRef = useRef<globalThis.Map<string, boolean>>(new globalThis.Map());
-  const wishlistOverridesRef = useRef<globalThis.Map<string, boolean>>(new globalThis.Map());
-  const { mapData, isLoading, error } = useLighthouse();
+  const [syncFailed, setSyncFailed] = useState(false);
+  const [friendsFailed, setFriendsFailed] = useState(false);
+  const [syncAttempt, setSyncAttempt] = useState(0);
+  const [friendsAttempt, setFriendsAttempt] = useState(0);
+  const [friendAttempt, setFriendAttempt] = useState(0);
+  const [expanded, setExpanded] = useState(() => window.matchMedia("(min-width: 768px)").matches);
+  const { mapData, isLoading, error, retry } = useLighthouse();
   const { isSignedIn } = useAuth();
   const [visitedIDs, setVisitedIDs] = useState<Set<string>>(() => new Set());
   const [wishlistIDs, setWishlistIDs] = useState<Set<string>>(() => new Set());
-  const [isMapStateLoading, setIsMapStateLoading] = useState(false);
+  const [isMapStateLoading, setIsMapStateLoading] = useState(true);
   const [friends, setFriends] = useState<User[]>([]);
   const [selectedFriend, setSelectedFriend] = useState<string | null>(null);
   const [friendState, setFriendState] = useState<FriendState>(emptyFriendState);
   const [filters, setFilters] = useState<FilterState>(DEFAULT_FILTERS);
-  const { selection, clearSelection, handleMapClick, handleMouseMove, cursor } =
+  const { selection, clearSelection, handleMapClick, handleMouseMove, cursor,
+    selectLighthouse, flyToLocation, initialViewState, handleMapLoad, handleMoveEnd,
+    notFoundId, dismissNotFound } =
     useLighthouseSelection(mapRef, {
+      mapData,
       pointLayerIDs: POINT_LAYER_IDS,
       clusterSources: CLUSTER_SOURCES,
     });
@@ -82,10 +91,7 @@ const UserMap = () => {
       return;
     }
     let cancelled = false;
-    visitedOverridesRef.current.clear();
-    wishlistOverridesRef.current.clear();
-    setVisitedIDs(new Set());
-    setWishlistIDs(new Set());
+    setSyncFailed(false);
     setIsMapStateLoading(true);
 
     getUserMapState()
@@ -93,28 +99,12 @@ const UserMap = () => {
         if (cancelled) {
           return;
         }
-        const visited = new Set(state.visited_ids);
-        const wishlist = new Set(state.wishlist_ids);
-        for (const [id, isVisited] of visitedOverridesRef.current) {
-          if (isVisited) {
-            visited.add(id);
-          } else {
-            visited.delete(id);
-          }
-        }
-        for (const [id, isWishlist] of wishlistOverridesRef.current) {
-          if (isWishlist) {
-            wishlist.add(id);
-          } else {
-            wishlist.delete(id);
-          }
-        }
-        setVisitedIDs(visited);
-        setWishlistIDs(wishlist);
+        setVisitedIDs(new Set(state.visited_ids));
+        setWishlistIDs(new Set(state.wishlist_ids));
       })
-      .catch((mapStateError: unknown) => {
+      .catch(() => {
         if (!cancelled) {
-          console.error("Failed to load user map state:", mapStateError);
+          setSyncFailed(true);
         }
       })
       .finally(() => {
@@ -123,22 +113,29 @@ const UserMap = () => {
         }
       });
 
+    return () => { cancelled = true; };
+  }, [isSignedIn, syncAttempt]);
+
+  useEffect(() => {
+    if (!isSignedIn) return;
+    let cancelled = false;
+    setFriendsFailed(false);
     getFriends()
       .then((loadedFriends) => {
         if (!cancelled) {
           setFriends(loadedFriends);
         }
       })
-      .catch((friendsError: unknown) => {
+      .catch(() => {
         if (!cancelled) {
-          console.error("Failed to load friends:", friendsError);
+          setFriendsFailed(true);
         }
       });
 
     return () => {
       cancelled = true;
     };
-  }, [isSignedIn]);
+  }, [isSignedIn, friendsAttempt]);
 
   useEffect(() => {
     if (!selectedFriend || !isSignedIn) {
@@ -175,7 +172,7 @@ const UserMap = () => {
     return () => {
       cancelled = true;
     };
-  }, [selectedFriend, friends, isSignedIn]);
+  }, [selectedFriend, friends, isSignedIn, friendAttempt]);
 
   const visibleMapData = useMemo<LighthouseMapData | null>(() => {
     if (!mapData) {
@@ -190,12 +187,7 @@ const UserMap = () => {
       }
       const isVisited = visitedIDs.has(id);
       const isWishlist = wishlistIDs.has(id);
-      const isVisible =
-        (filters.visited && isVisited) ||
-        (filters.unvisited && !isVisited) ||
-        (filters.wishlist && isWishlist);
-
-      if (isVisible) {
+      if (filters[markerCategory(isVisited, isWishlist)]) {
         features.push({
           ...feature,
           properties: {
@@ -231,7 +223,6 @@ const UserMap = () => {
   }, [filters.friends, selectedFriend, friendState.lighthouses, mapData]);
 
   const handleVisitChange = useCallback((lighthouseID: string, isVisited: boolean) => {
-    visitedOverridesRef.current.set(lighthouseID, isVisited);
     setVisitedIDs((current) => {
       const next = new Set(current);
       if (isVisited) {
@@ -242,7 +233,6 @@ const UserMap = () => {
       return next;
     });
     if (isVisited) {
-      wishlistOverridesRef.current.set(lighthouseID, false);
       setWishlistIDs((current) => {
         const next = new Set(current);
         next.delete(lighthouseID);
@@ -252,7 +242,6 @@ const UserMap = () => {
   }, []);
 
   const handleWishlistChange = useCallback((lighthouseID: string, isWishlist: boolean) => {
-    wishlistOverridesRef.current.set(lighthouseID, isWishlist);
     setWishlistIDs((current) => {
       const next = new Set(current);
       if (isWishlist) {
@@ -266,14 +255,21 @@ const UserMap = () => {
 
   if (!isWebGLSupported()) {
     return (
-      <PageState
-        title="Map unavailable"
-        message="Your browser or device does not support WebGL. Enable hardware acceleration or try a different device."
-      />
+      <>
+        {syncFailed && <button className="app-button-secondary" onClick={() => setSyncAttempt(n => n + 1)}>Retry loading saved places</button>}
+        <LighthouseFallbackList
+          isAuthenticated={isSignedIn}
+          actionsDisabled={isMapStateLoading || syncFailed}
+          visitedIDs={visitedIDs}
+          wishlistIDs={wishlistIDs}
+          onVisitChange={handleVisitChange}
+          onWishlistChange={handleWishlistChange}
+        />
+      </>
     );
   }
   if (error) {
-    return <PageState title="Unable to load the lighthouse map" message={error.message} tone="error" />;
+    return <PageState title="Unable to load the lighthouse map" message={error.message} tone="error" onRetry={retry} />;
   }
   if (isLoading || !visibleMapData) {
     return <PageState title="Loading lighthouse map..." />;
@@ -282,85 +278,105 @@ const UserMap = () => {
   const selectedFriendName = friends.find((friend) => friend.id === selectedFriend)?.first_name;
 
   return (
-    <div className="relative h-[calc(100vh-4rem)]">
-      <div className="app-map-panel absolute left-3 top-3 z-10 w-40 sm:left-4 sm:top-4 sm:w-44">
-        <h3 className="mb-3 font-bold text-faros-navy">Filters</h3>
-        <div className="space-y-2">
-          {([
-            ["visited", "Visited", "bg-faros-teal", "accent-faros-teal"],
-            ["unvisited", "Not visited", "bg-faros-coral", "accent-faros-coral"],
-            ["wishlist", "Wishlist", "bg-faros-amber", "accent-faros-amber"],
-            ["friends", "Friend's visited", "bg-sky-700", "accent-sky-700"],
-          ] as const).map(([key, label, color, accent]) => (
-            <label key={key} className="flex items-center space-x-2">
-              <input
-                type="checkbox"
-                checked={filters[key]}
-                onChange={(event) =>
-                  setFilters((current) => ({ ...current, [key]: event.target.checked }))
-                }
-                className={`rounded ${accent}`}
-              />
-              <span className="flex items-center text-sm">
-                <span className={`mr-2 inline-block h-3 w-3 rounded-full ${color}`} />
-                {label}
-              </span>
-            </label>
-          ))}
-        </div>
-        <div className="mt-3 flex items-center border-t border-faros-line pt-3 text-sm text-faros-muted">
-          <span className="mr-2 inline-grid h-5 w-5 place-items-center rounded-full bg-[#344A53] text-[9px] font-bold text-white">
-            9
-          </span>
-          Mixed cluster
-        </div>
-      </div>
-
-      <div className="app-map-panel absolute right-3 top-3 z-10 w-44 sm:right-4 sm:top-4 sm:w-64">
-        <p className="mb-2 text-sm font-semibold text-faros-muted">
-          Your visited lighthouses: {visitedIDs.size}
-        </p>
-        {isMapStateLoading ? (
-          <p className="text-xs text-faros-muted">Syncing your map...</p>
-        ) : null}
-        {friends.length > 0 ? (
-          <div className="mt-4">
-            <h3 className="mb-2 font-bold text-faros-navy">View a friend&apos;s log</h3>
-            <select
-              value={selectedFriend ?? ""}
-              onChange={(event) => setSelectedFriend(event.target.value || null)}
-              className="app-input !py-2"
-            >
-              <option value="">Select a friend</option>
-              {friends.map((friend) => (
-                <option key={friend.id} value={friend.id}>
-                  {friend.first_name} {friend.last_name}
-                </option>
-              ))}
-            </select>
-            {friendState.isLoading ? (
-              <p className="mt-2 text-sm text-faros-muted">Loading friend&apos;s lighthouses...</p>
-            ) : null}
-            {friendState.error ? (
-              <p className="mt-2 text-sm text-faros-muted">{friendState.error}</p>
-            ) : null}
-            {selectedFriend && friendState.lighthouses && !friendState.error ? (
-              <p className="mt-2 text-sm text-faros-muted">
-                {selectedFriendName}&apos;s visited lighthouses: {friendState.lighthouses.length}
-              </p>
-            ) : null}
+    <div className="relative h-[calc(100dvh-4rem)]">
+      <div className="absolute right-3 top-20 z-10 flex max-h-[calc(100%-7rem)] flex-col items-end gap-2 md:right-4 md:top-4">
+        <button type="button" className="app-map-panel !py-2 text-sm font-bold" aria-expanded={expanded}
+          onClick={() => setExpanded(!expanded)}>
+          Filters · {Object.values(filters).filter(Boolean).length} {expanded ? "−" : "+"}
+        </button>
+        {syncFailed && (
+          <div role="alert" className="app-map-panel w-56 text-sm">
+            Couldn’t load your saved places.{" "}
+            <button className="font-bold underline" onClick={() => setSyncAttempt(n => n + 1)}>Retry</button>
           </div>
-        ) : null}
+        )}
+        {expanded && <div className="app-map-panel w-60 overflow-y-auto">
+          <div className="space-y-2">
+            {([
+              ["visited", "Visited", "bg-faros-teal", "accent-faros-teal"],
+              ["unvisited", "Unvisited, off wishlist", "bg-faros-coral", "accent-faros-coral"],
+              ["wishlist", "Wishlist", "bg-faros-amber", "accent-faros-amber"],
+              ["friends", "Friend's visited", "bg-sky-700", "accent-sky-700"],
+            ] as const).map(([key, label, color, accent]) => (
+              <label key={key} className="flex items-center space-x-2">
+                <input
+                  type="checkbox"
+                  checked={filters[key]}
+                  onChange={(event) =>
+                    setFilters((current) => ({ ...current, [key]: event.target.checked }))
+                  }
+                  className={`rounded ${accent}`}
+                />
+                <span className="flex items-center text-sm">
+                  <span className={`mr-2 inline-block h-3 w-3 rounded-full ${color}`} />
+                  {label}
+                </span>
+              </label>
+            ))}
+          </div>
+          <div className="mt-3 flex items-center border-t border-faros-line pt-3 text-sm text-faros-muted">
+            <span className="mr-2 inline-grid h-5 w-5 place-items-center rounded-full bg-[#344A53] text-[9px] font-bold text-white">
+              9
+            </span>
+            Mixed cluster
+          </div>
+          <p className="mt-3 border-t border-faros-line pt-3 text-sm font-semibold text-faros-muted" role="status">
+            {isMapStateLoading ? "Syncing your map..." : !syncFailed && `${visitedIDs.size} visited · ${wishlistIDs.size} wished for`}
+          </p>
+          {friendsFailed && <p role="alert" className="text-sm">Couldn’t load friends.{" "}
+            <button className="font-bold underline" onClick={() => setFriendsAttempt(n => n + 1)}>Retry</button>
+          </p>}
+          {friends.length > 0 ? (
+            <div className="mt-4">
+              <h3 className="mb-2 font-bold text-faros-navy">View a friend&apos;s log</h3>
+              <select
+                aria-label="View a friend’s log"
+                value={selectedFriend ?? ""}
+                onChange={(event) => setSelectedFriend(event.target.value || null)}
+                className="app-input !py-2"
+              >
+                <option value="">Select a friend</option>
+                {friends.map((friend) => (
+                  <option key={friend.id} value={friend.id}>
+                    {friend.first_name} {friend.last_name}
+                  </option>
+                ))}
+              </select>
+              {friendState.isLoading ? (
+                <p className="mt-2 text-sm text-faros-muted">Loading friend&apos;s lighthouses...</p>
+              ) : null}
+              {friendState.error ? (
+                <p className="mt-2 text-sm text-faros-muted">{friendState.error}{" "}
+                  {!friendState.lighthouses && <button className="font-bold underline" onClick={() => setFriendAttempt(n => n + 1)}>Retry</button>}
+                </p>
+              ) : null}
+              {selectedFriend && friendState.lighthouses && !friendState.error ? (
+                <p className="mt-2 text-sm text-faros-muted">
+                  {selectedFriendName} visited {friendState.lighthouses.length}
+                  {!syncFailed && !isMapStateLoading && ` · ${friendState.lighthouses.filter(id => visitedIDs.has(id)).length} in common`}
+                </p>
+              ) : null}
+            </div>
+          ) : null}
+        </div>}
       </div>
 
+      <LighthouseSearch
+        onSelectLighthouse={selectLighthouse}
+        onLocateUser={(location) => { clearSelection(); flyToLocation(location); }}
+        selectedId={selection?.id}
+        notFoundId={notFoundId}
+        onDismissNotFound={dismissNotFound}
+        placement="top-left"
+        visitedIDs={visitedIDs}
+        wishlistIDs={wishlistIDs}
+      />
       <Map
         ref={mapRef}
         mapStyle={MAP_STYLE_URL}
-        initialViewState={{
-          latitude: MAP_DEFAULTS.CENTER.latitude,
-          longitude: MAP_DEFAULTS.CENTER.longitude,
-          zoom: MAP_DEFAULTS.ZOOM,
-        }}
+        initialViewState={initialViewState}
+        onLoad={handleMapLoad}
+        onMoveEnd={handleMoveEnd}
         style={{ width: "100%", height: "100%" }}
         onClick={handleMapClick}
         onMouseMove={handleMouseMove}
@@ -401,6 +417,8 @@ const UserMap = () => {
           <LighthousePopup
             selection={selection}
             onClose={clearSelection}
+            onRetry={() => void selectLighthouse(selection, { camera: "none" })}
+            actionsDisabled={isMapStateLoading || syncFailed}
             isAuthenticated={isSignedIn}
             isVisited={visitedIDs.has(selection.id)}
             isInWishlist={wishlistIDs.has(selection.id)}

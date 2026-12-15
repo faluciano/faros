@@ -7,6 +7,8 @@ export const LighthouseProvider = ({ children }: { children: ReactNode }) => {
   const [mapData, setMapData] = useState<LighthouseMapData | null>(null);
   const [error, setError] = useState<Error | null>(null);
 
+  const [attempt, setAttempt] = useState(0);
+
   useEffect(() => {
     let cancelled = false;
     getLighthouseMapData()
@@ -23,13 +25,17 @@ export const LighthouseProvider = ({ children }: { children: ReactNode }) => {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [attempt]);
 
   const value = useMemo(
     () => ({
       mapData,
       isLoading: !mapData && !error,
       error,
+      retry: () => {
+        setError(null);
+        setAttempt(current => current + 1);
+      },
     }),
     [mapData, error],
   );

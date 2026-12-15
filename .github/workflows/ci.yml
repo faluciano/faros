@@ -1,11 +1,15 @@
 name: Checks
 
 on:
+  workflow_dispatch:
   push:
     branches: [main]
     paths: ["lighthouse-frontend/**", ".github/workflows/ci.yml"]
   pull_request:
     paths: ["lighthouse-frontend/**", ".github/workflows/ci.yml"]
+
+permissions:
+  contents: read
 
 defaults:
   run:
@@ -26,3 +30,68 @@ jobs:
       - run: npm run check
       # Builds the client and the Worker without uploading anything.
       - run: npx cf deploy --dry-run
+
+  deploy:
+    needs: check
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: production
+      url: https://faros.faluciano.workers.dev
+    concurrency:
+      group: faros-production
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: lighthouse-frontend/package-lock.json
+      - run: npm ci
+      - name: Check for a newer release on main
+        id: release
+        run: |
+          git fetch --no-tags origin main
+          if git diff --quiet "$GITHUB_SHA" FETCH_HEAD -- . ../.github/workflows/ci.yml; then
+            echo "current=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Skipping superseded release."
+          fi
+      - name: Apply D1 migrations and deploy Faros
+        if: steps.release.outputs.current == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          : "${CLOUDFLARE_API_TOKEN:?Missing production Cloudflare API token}"
+          : "${CLOUDFLARE_ACCOUNT_ID:?Missing production Cloudflare account ID}"
+          npm run migrate:remote -- 908be2aa-98eb-40c4-b311-b06680a8b820
+          npm run deploy
+      - name: Verify production assets and API
+        if: steps.release.outputs.current == 'true'
+        run: |
+          node --input-type=module <<'JS'
+          import { readFile } from "node:fs/promises";
+          import { setTimeout as delay } from "node:timers/promises";
+          const base = "https://faros.faluciano.workers.dev";
+          const built = await readFile(".cloudflare/output/v0/workers/default/assets/index.html", "utf8");
+          const entry = built.match(/src="(\/assets\/[^"]+\.js)"/)?.[1];
+          if (!entry) throw new Error("Missing built app entry point");
+          for (let attempt = 1; attempt <= 12; attempt++) {
+            try {
+              const get = path => fetch(base + path, { signal: AbortSignal.timeout(10000) });
+              const [page, script, api] = await Promise.all([
+                get("/lighthouse?release=" + process.env.GITHUB_SHA), get(entry), get("/api/user/visits")
+              ]);
+              if (page.ok && (await page.text()).includes(entry) &&
+                  script.ok && script.headers.get("content-type")?.includes("javascript") &&
+                  api.status === 401) break;
+              throw new Error("Expected the new app bundle and a protected journal API");
+            } catch (error) {
+              if (attempt === 12) throw error;
+              await delay(5000);
+            }
+          }
+          JS

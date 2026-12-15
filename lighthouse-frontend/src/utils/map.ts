@@ -20,3 +20,7 @@ export const DEFAULT_FILTERS: FilterState = {
 // OpenFreeMap serves OpenStreetMap vector tiles without an API key. Any
 // MapLibre style URL works here if the provider ever needs to change.
 export const MAP_STYLE_URL = "https://tiles.openfreemap.org/styles/liberty";
+
+// A marker belongs to exactly one personal filter, matching its map colour.
+export const markerCategory = (visited: boolean, wishlist: boolean) =>
+  visited ? "visited" : wishlist ? "wishlist" : "unvisited";

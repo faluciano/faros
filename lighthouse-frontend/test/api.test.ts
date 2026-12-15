@@ -148,18 +148,54 @@ describe("sessions", () => {
 	});
 });
 
+const firstLight = "01abdd0f2106dc689425ae945ddd41ad";
+const secondLight = "02a093eb04b3b21ab1290ca3fe01195a";
+
 describe("visited and wishlist", () => {
 	it("tracks saved lighthouses and moves visited ones off the wishlist", async () => {
 		const { token } = await register("ada@example.com");
-		await call("POST", "/user/wishlist", { token, body: { lighthouseId: "a" } });
-		await call("POST", "/user/wishlist", { token, body: { lighthouseId: "b" } });
-		await call("POST", "/user/lighthouses", { token, body: { lighthouseId: "a" } });
-		await call("POST", "/user/lighthouses", { token, body: { lighthouseId: "a" } });
-		assert.deepEqual((await call("GET", "/user/map-state", { token })).body, { visited_ids: ["a"], wishlist_ids: ["b"] });
+		await call("POST", "/user/wishlist", { token, body: { lighthouseId: firstLight } });
+		await call("POST", "/user/wishlist", { token, body: { lighthouseId: secondLight } });
+		await call("POST", "/user/lighthouses", { token, body: { lighthouseId: firstLight } });
+		await call("POST", "/user/lighthouses", { token, body: { lighthouseId: firstLight } });
+		assert.deepEqual((await call("GET", "/user/map-state", { token })).body, { visited_ids: [firstLight], wishlist_ids: [secondLight] });
 
-		await call("DELETE", "/user/lighthouses", { token, body: { lighthouseId: "a" } });
-		await call("DELETE", "/user/wishlist", { token, body: { lighthouseId: "b" } });
+		await call("DELETE", "/user/lighthouses", { token, body: { lighthouseId: firstLight } });
+		await call("DELETE", "/user/wishlist", { token, body: { lighthouseId: secondLight } });
 		assert.deepEqual((await call("GET", "/user/map-state", { token })).body, { visited_ids: [], wishlist_ids: [] });
+	});
+
+	it("rejects unknown saves and keeps visited lights off the wishlist", async () => {
+		const { token } = await register("ada@example.com");
+		for (const path of ["/user/lighthouses", "/user/wishlist"]) {
+			assert.equal((await call("POST", path, { token, body: { lighthouseId: "unknown" } })).status, 400);
+		}
+		const body = { lighthouseId: firstLight };
+		await call("POST", "/user/lighthouses", { token, body });
+		assert.equal((await call("POST", "/user/wishlist", { token, body })).status, 409);
+		assert.deepEqual((await call("GET", "/user/map-state", { token })).body, { visited_ids: [firstLight], wishlist_ids: [] });
+	});
+
+	it("moves visits back to the wishlist atomically and accepts retries", async () => {
+		const { token } = await register("ada@example.com");
+		const body = { lighthouseId: firstLight };
+		await call("POST", "/user/lighthouses", { token, body });
+		for (let attempt = 0; attempt < 2; attempt++) {
+			assert.equal((await call("POST", "/user/wishlist/restore", { token, body })).status, 200);
+			assert.deepEqual((await call("GET", "/user/map-state", { token })).body, { visited_ids: [], wishlist_ids: [firstLight] });
+		}
+	});
+
+	it("resolves legacy overlaps without deleting wishlist-only saves", async () => {
+		const { token, user } = await register("ada@example.com");
+		const body = { lighthouseId: firstLight };
+		await call("POST", "/user/lighthouses", { token, body });
+		await (env.DB as TestD1).prepare("INSERT INTO wishlist (user_id, lighthouse_id) VALUES (?, ?)").bind(user.id, firstLight).run();
+		await call("POST", "/user/wishlist", { token, body: { lighthouseId: secondLight } });
+		assert.deepEqual((await call("GET", "/user/map-state", { token })).body, { visited_ids: [firstLight], wishlist_ids: [secondLight] });
+		await call("DELETE", "/user/lighthouses", { token, body });
+		await call("DELETE", "/user/lighthouses", { token, body: { lighthouseId: secondLight } });
+		assert.deepEqual((await call("GET", "/user/map-state", { token })).body, { visited_ids: [], wishlist_ids: [secondLight] });
 	});
 
 	it("rejects missing, oversized and malformed bodies", async () => {
@@ -205,14 +241,14 @@ describe("friends", () => {
 	it("shares visited lighthouses only between accepted friends", async () => {
 		const ada = await register("ada@example.com", "Ada", "Lovelace");
 		const alan = await register("alan@example.com", "Alan", "Turing");
-		await call("POST", "/user/lighthouses", { token: alan.token, body: { lighthouseId: "bell-rock" } });
+		await call("POST", "/user/lighthouses", { token: alan.token, body: { lighthouseId: firstLight } });
 		const visitedByAlan = () => call("GET", `/user/friends/lighthouses?friendId=${alan.user.id}`, { token: ada.token });
 
 		assert.deepEqual((await visitedByAlan()).body, []);
 		await call("POST", "/user/friends/requests", { token: ada.token, body: { friendId: alan.user.id } });
 		assert.deepEqual((await visitedByAlan()).body, []);
 		await call("POST", "/user/friends/requests/accept", { token: alan.token, body: { friendId: ada.user.id } });
-		assert.deepEqual((await visitedByAlan()).body, ["bell-rock"]);
+		assert.deepEqual((await visitedByAlan()).body, [firstLight]);
 		assert.equal((await call("GET", "/user/friends/lighthouses", { token: ada.token })).status, 400);
 	});
 
@@ -267,7 +303,7 @@ describe("cross-origin requests", () => {
 		const { token } = await register("ada@example.com");
 		const write = (origin: string) => call("POST", "/user/wishlist", {
 			token,
-			body: { lighthouseId: "a" },
+			body: { lighthouseId: firstLight },
 			headers: { Origin: origin },
 		});
 		assert.equal((await write("https://evil.example")).status, 403);

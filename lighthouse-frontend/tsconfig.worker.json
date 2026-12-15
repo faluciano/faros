@@ -1,6 +1,7 @@
 {
   "compilerOptions": {
     "composite": true,
+    "resolveJsonModule": true,
     "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.worker.tsbuildinfo",
     "target": "ES2022",
     "lib": [
@@ -19,6 +20,7 @@
     "noUnusedParameters": true
   },
   "include": [
+    "public/data/lighthouses/index.json",
     "worker",
     ".cloudflare/types",
     "cloudflare.config.ts"

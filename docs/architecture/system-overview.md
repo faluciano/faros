@@ -18,6 +18,7 @@ Browser
 runs an import script. They are published as static files with the frontend:
 
 - `/data/lighthouses/index.json`: every lighthouse as `[id, longitude, latitude]`
+- `/data/lighthouses/search.json` holds names, regions and coordinates for local search.
 - `/data/lighthouses/details/<nn>.json`: full records, split into 256 files of a few KB
 
 The map loads the index once; opening a lighthouse fetches one detail file.
@@ -26,7 +27,7 @@ API is down. The files are written by `scripts/export_static.ts`; see
 [`scripts/README.md`](../../scripts/README.md).
 
 **User data** is small and private: accounts, passkeys, visited and wishlist
-entries, and friendships. It lives in D1 and is only reached through the API.
+entries, friendships, and private journal entries with resized photos. It lives in D1 and is only reached through the API.
 Visited and wishlist rows store lighthouse IDs; there is no lighthouse table.
 
 ## Request handling

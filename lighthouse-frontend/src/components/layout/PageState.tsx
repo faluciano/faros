@@ -5,12 +5,14 @@ import {
 
 interface PageStateProps {
   title: string;
+  onRetry?: () => void;
   message?: string;
   tone?: 'default' | 'error';
 }
 
 const PageState = ({
   title,
+  onRetry,
   message,
   tone = 'default',
 }: PageStateProps) => {
@@ -30,6 +32,7 @@ const PageState = ({
         </div>
         <h2 className="app-heading">{title}</h2>
         {message ? <p className="app-copy mt-3">{message}</p> : null}
+        {onRetry && <button className="app-button-primary mt-4" onClick={onRetry}>Retry</button>}
       </div>
     </div>
   );
