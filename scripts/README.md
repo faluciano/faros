@@ -33,3 +33,30 @@ Review and commit that file alongside the published data.
 | `db_audit.ts` | Prints coverage statistics |
 
 The working database is a scratch copy: it is ignored by git and safe to delete.
+
+## Catalogue sources
+
+[December 2026 additions](sources/catalogue-2026-12.jsonl) records the 371
+lighthouses updated in this pass. Each line gives the existing record ID,
+source URL, and fields supplied by that source. A record can have multiple
+sources. The file is an audit trail and is separate from the public export.
+
+- OpenStreetMap links identify objects in the 2026-03-30 extract in
+  `global_lighthouses.json` (© OpenStreetMap contributors, ODbL). This pass
+  uses explicit building and landmark heights in metres. Existing heights
+  can include focal elevations from the original import.
+- Wikidata links point to the revisions used for labels and light
+  characteristics (P1030). Matches used the OSM Wikidata tag, lighthouse
+  classification and coordinates within 120 m. Some names use local labels
+  or include the locality to distinguish generic names.
+- For Russ Rowlett's *The Lighthouse Directory*, the optional `admiralty`
+  field identifies the entry matched to the OSM light reference. Other
+  entries can be found by station name and location. Construction dates
+  refer to the matched tower. For example, Cayo Arenas is the 22 m tower
+  from 1959, which became inactive when its replacement opened in 2012.
+- Photo records include the Wikimedia Commons file page, author and licence.
+  The nine files were linked without editing. Counts of existing image URLs
+  exclude placeholders and do not establish availability or licensing.
+
+The pass left uncertain offshore jurisdictions blank. Light patterns are
+catalogue information and should not be used for navigation.
