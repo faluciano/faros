@@ -26,6 +26,7 @@
     "test",
     "src/components/features/lighthouses/collectionUtils.ts",
     "src/components/features/lighthouses/countryCatalog.ts",
+    "src/utils/images.ts",
     "src/utils/map.ts",
     "src/utils/api.ts",
     "src/utils/lighthouseData.ts",

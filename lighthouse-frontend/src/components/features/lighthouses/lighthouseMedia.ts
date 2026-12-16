@@ -4,9 +4,10 @@ import { getLighthouseImageCandidates } from "../../../utils/images";
 // Official Wikimedia thumbnail step large enough for full-screen viewing on
 // phones and desktop screens without fetching multi-megabyte raw uploads first.
 const FULLSCREEN_IMAGE_WIDTH = 1280;
-const IMAGE_HOSTS = new Set(["commons.wikimedia.org", "upload.wikimedia.org"]);
+const IMAGE_HOSTS = new Set(["commons.wikimedia.org", "upload.wikimedia.org", "thumb.wikimedia.org"]);
 const BROWSER_IMAGE_EXTENSIONS = /\.(jpe?g|png|gif|webp)$/i;
-const ORIGINAL_UPLOAD_PATH = /^\/wikipedia\/commons\/([0-9a-f])\/(\1[0-9a-f])\/([^/]+)$/;
+const UPLOAD_COMMONS_PATH =
+  /^\/wikipedia\/commons\/(?:thumb\/)?([0-9a-f])\/(\1[0-9a-f])\/([^/]+)(?:\/[^/]+)?$/;
 
 export const copyTextToClipboard = async (text: string): Promise<boolean> => {
   if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
@@ -80,19 +81,19 @@ export const getFullScreenImageCandidates = (image: string): string[] => {
     highRes.searchParams.set("width", String(FULLSCREEN_IMAGE_WIDTH));
     pushUnique(highRes.toString());
     pushUnique(image);
-  } else if (url.hostname === "upload.wikimedia.org") {
-    const match = ORIGINAL_UPLOAD_PATH.exec(url.pathname);
+  } else if (url.hostname === "upload.wikimedia.org" || url.hostname === "thumb.wikimedia.org") {
+    const match = UPLOAD_COMMONS_PATH.exec(url.pathname);
     if (match) {
       const [, first, second, file] = match;
+      const redirectUrl = `https://commons.wikimedia.org/wiki/Special:FilePath/${file}?width=${FULLSCREEN_IMAGE_WIDTH}`;
       if (BROWSER_IMAGE_EXTENSIONS.test(file)) {
         pushUnique(
-          `https://upload.wikimedia.org/wikipedia/commons/thumb/${first}/${second}/${file}/${FULLSCREEN_IMAGE_WIDTH}px-${file}`,
+          `https://thumb.wikimedia.org/wikipedia/commons/thumb/${first}/${second}/${file}/${FULLSCREEN_IMAGE_WIDTH}px-${file}`,
         );
+        pushUnique(redirectUrl);
         pushUnique(image);
       } else {
-        pushUnique(
-          `https://commons.wikimedia.org/wiki/Special:FilePath/${file}?width=${FULLSCREEN_IMAGE_WIDTH}`,
-        );
+        pushUnique(redirectUrl);
       }
     } else {
       pushUnique(image);
