@@ -73,10 +73,13 @@ jobs:
         if: steps.release.outputs.current == 'true'
         run: |
           node --input-type=module <<'JS'
+          import { globSync } from "node:fs";
           import { readFile } from "node:fs/promises";
           import { setTimeout as delay } from "node:timers/promises";
           const base = "https://faros.faluciano.workers.dev";
-          const built = await readFile(".cloudflare/output/v0/workers/default/assets/index.html", "utf8");
+          const builtHtmlPath = globSync(".cloudflare/output/v*/workers/default/assets/index.html").sort().at(-1);
+          if (!builtHtmlPath) throw new Error("Missing built app index.html");
+          const built = await readFile(builtHtmlPath, "utf8");
           const entry = built.match(/src="(\/assets\/[^"]+\.js)"/)?.[1];
           if (!entry) throw new Error("Missing built app entry point");
           for (let attempt = 1; attempt <= 12; attempt++) {
