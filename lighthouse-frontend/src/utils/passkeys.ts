@@ -37,7 +37,9 @@ const authenticateHere = async (options: AuthenticationOptionsJSON) => {
   if (capabilities?.immediateGet && typeof PublicKeyCredential.parseRequestOptionsFromJSON === 'function') {
     const request = {
       uiMode: 'immediate',
-      publicKey: PublicKeyCredential.parseRequestOptionsFromJSON(options),
+      publicKey: PublicKeyCredential.parseRequestOptionsFromJSON(
+        options as unknown as PublicKeyCredentialRequestOptionsJSON,
+      ),
     };
     try {
       const credential = await navigator.credentials.get(request);
@@ -122,7 +124,7 @@ const runPasskeyCeremony = async <T>(ceremony: () => Promise<T>): Promise<T> => 
     return await ceremony();
   } catch (error: unknown) {
     if (isCanceledPasskeyRequest(error)) {
-      throw new Error('The passkey prompt was canceled or timed out.');
+      throw new Error('The passkey prompt was canceled or timed out.', { cause: error });
     }
     throw error;
   }
