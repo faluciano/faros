@@ -66,5 +66,11 @@ curated lighthouse lists), and full-text Commons `File:` search. Every added fil
 carries a verified free/open licence, full author/licence/source attribution, and
 passed deduplication, coordinate/direction/sub-light checks, and manual spot-checking.
 
+[December 2026 visually verified enrichment](sources/images-2026-12-visual.jsonl)
+records 106 additional Wikimedia Commons photos (102 visually verified from 3,399
+contact-sheet thumbnails of geotagged nearby photos and search hits, plus 4 verified
+Wikidata country+name `P18` matches), bringing renderable coverage past 50%
+(4,957 / 9,837) with zero CSP changes.
+
 The pass left uncertain offshore jurisdictions blank. Light patterns are
 catalogue information and should not be used for navigation.
