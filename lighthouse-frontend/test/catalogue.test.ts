@@ -1,8 +1,37 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { it } from "node:test";
+import { getLighthouseImageCandidates } from "../src/utils/images.ts";
 import { markerCategory } from "../src/utils/map.ts";
 import { DETAIL_SHARD_COUNT, getDetailShard, getDetailShardFile, type LighthouseDetailShard, type LighthouseIndex } from "../src/utils/lighthouseData.ts";
+
+it("prefers thumb.wikimedia.org and Special:FilePath fallbacks for upload.wikimedia.org photos", () => {
+  const original = "https://upload.wikimedia.org/wikipedia/commons/f/f6/Na_Guardis.jpg";
+  assert.deepEqual(getLighthouseImageCandidates(original), [
+    "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f6/Na_Guardis.jpg/500px-Na_Guardis.jpg",
+    "https://commons.wikimedia.org/wiki/Special:FilePath/Na_Guardis.jpg?width=500",
+    original,
+  ]);
+
+  const storedThumb =
+    "https://upload.wikimedia.org/wikipedia/commons/thumb/0/01/August25ThreeSistersofNauset2.jpg/960px-August25ThreeSistersofNauset2.jpg";
+  assert.deepEqual(getLighthouseImageCandidates(storedThumb), [
+    "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/01/August25ThreeSistersofNauset2.jpg/500px-August25ThreeSistersofNauset2.jpg",
+    "https://commons.wikimedia.org/wiki/Special:FilePath/August25ThreeSistersofNauset2.jpg?width=500",
+    storedThumb,
+  ]);
+
+  const filePath = "https://commons.wikimedia.org/wiki/Special:FilePath/Akaroa%20lighthouse.jpg?width=800";
+  assert.deepEqual(getLighthouseImageCandidates(filePath), [
+    "https://commons.wikimedia.org/wiki/Special:FilePath/Akaroa%20lighthouse.jpg?width=500",
+    filePath,
+  ]);
+
+  assert.deepEqual(
+    getLighthouseImageCandidates("https://via.placeholder.com/800x600?text=No+Photo"),
+    [],
+  );
+});
 
 it("assigns one filter per personal marker, with visited taking priority", () => {
   assert.equal(markerCategory(false, false), "unvisited");

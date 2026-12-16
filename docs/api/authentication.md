@@ -4,6 +4,16 @@ Faros has no passwords. Accounts are created and used with
 [passkeys](https://passkeys.dev) (WebAuthn), and a signed-in browser holds a
 session cookie.
 
+## Browser sign-in
+
+Registration requests the platform authenticator on the current device.
+The primary sign-in action uses WebAuthn immediate UI when supported. If
+there is no local credential, the app leaves the user on the sign-in screen.
+Older browsers receive the `client-device` hint and control their own picker.
+The separate **Use another device or security key** action opens the standard
+picker for an existing passkey stored elsewhere. A phone-only credential must
+be synced to a compatible provider before it is available locally.
+
 ## Passkey ceremonies
 
 Registration and sign-in are each two requests. The first returns WebAuthn
