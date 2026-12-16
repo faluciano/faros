@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { it } from "node:test";
 import { getLighthouseImageCandidates } from "../src/utils/images.ts";
+import { isChunkLoadError, tryRecoverStaleChunk } from "../src/utils/chunkRecovery.ts";
 import { markerCategory } from "../src/utils/map.ts";
 import { DETAIL_SHARD_COUNT, getDetailShard, getDetailShardFile, type LighthouseDetailShard, type LighthouseIndex } from "../src/utils/lighthouseData.ts";
 
@@ -31,6 +32,32 @@ it("prefers thumb.wikimedia.org and Special:FilePath fallbacks for upload.wikime
     getLighthouseImageCandidates("https://via.placeholder.com/800x600?text=No+Photo"),
     [],
   );
+});
+
+it("detects stale dynamic import errors and reloads at most once per cooldown window", () => {
+  assert.equal(
+    isChunkLoadError(new TypeError("Failed to fetch dynamically imported module: https://faros.faluciano.workers.dev/assets/UserMap-abc.js")),
+    true,
+  );
+  assert.equal(isChunkLoadError(new TypeError("Importing a module script failed.")), true);
+  assert.equal(isChunkLoadError(new Error("error loading dynamically imported module")), true);
+  assert.equal(isChunkLoadError(new Error("Network error")), false);
+
+  const backing = new Map<string, string>();
+  const storage = {
+    getItem: (key: string) => backing.get(key) ?? null,
+    setItem: (key: string, value: string) => { backing.set(key, value); },
+  };
+  let reloads = 0;
+  const reload = () => { reloads += 1; };
+  assert.equal(tryRecoverStaleChunk(storage, reload, 1_000), true);
+  assert.equal(reloads, 1);
+  // Second failure within cooldown does not trigger an infinite reload loop.
+  assert.equal(tryRecoverStaleChunk(storage, reload, 5_000), false);
+  assert.equal(reloads, 1);
+  // After cooldown expires, recovery is allowed again.
+  assert.equal(tryRecoverStaleChunk(storage, reload, 20_000), true);
+  assert.equal(reloads, 2);
 });
 
 it("assigns one filter per personal marker, with visited taking priority", () => {

@@ -6,6 +6,7 @@ import {
 interface PageStateProps {
   title: string;
   onRetry?: () => void;
+  retryLabel?: string;
   message?: string;
   tone?: 'default' | 'error';
 }
@@ -13,6 +14,7 @@ interface PageStateProps {
 const PageState = ({
   title,
   onRetry,
+  retryLabel = 'Retry',
   message,
   tone = 'default',
 }: PageStateProps) => {
@@ -32,7 +34,7 @@ const PageState = ({
         </div>
         <h2 className="app-heading">{title}</h2>
         {message ? <p className="app-copy mt-3">{message}</p> : null}
-        {onRetry && <button className="app-button-primary mt-4" onClick={onRetry}>Retry</button>}
+        {onRetry && <button className="app-button-primary mt-4" onClick={onRetry}>{retryLabel}</button>}
       </div>
     </div>
   );

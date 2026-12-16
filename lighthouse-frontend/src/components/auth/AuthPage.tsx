@@ -27,7 +27,7 @@ const AuthPage = () => {
 
     try {
       await login(useOtherDevice);
-      navigate('/lighthouse');
+      navigate('/lighthouse', { replace: true });
     } catch (caughtError: unknown) {
       setError(getErrorMessage(caughtError, 'Passkey sign-in failed. Please try again.'));
     } finally {
@@ -42,7 +42,7 @@ const AuthPage = () => {
 
     try {
       await register(email, firstName, lastName);
-      navigate('/lighthouse');
+      navigate('/lighthouse', { replace: true });
     } catch (caughtError: unknown) {
       setError(getErrorMessage(caughtError, 'Account creation failed. Please try again.'));
     } finally {
