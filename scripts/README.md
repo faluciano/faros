@@ -58,5 +58,13 @@ sources. The file is an audit trail and is separate from the public export.
   The nine files were linked without editing. Counts of existing image URLs
   exclude placeholders and do not establish availability or licensing.
 
+[December 2026 photo enrichment](sources/images-2026-12-enrichment.jsonl) records
+309 additional Wikimedia Commons photos (including 8 replacing non-Wikimedia links)
+matched via Commons category traversal, wider geosearch (up to 2.5 km with name/category
+confirmation), Wikidata/multilingual Wikipedia (`P18`, `P373`, Commons `P180`, and
+curated lighthouse lists), and full-text Commons `File:` search. Every added file
+carries a verified free/open licence, full author/licence/source attribution, and
+passed deduplication, coordinate/direction/sub-light checks, and manual spot-checking.
+
 The pass left uncertain offshore jurisdictions blank. Light patterns are
 catalogue information and should not be used for navigation.
