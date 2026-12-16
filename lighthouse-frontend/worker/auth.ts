@@ -107,6 +107,7 @@ auth.post("/auth/passkey/register/options", async (c) => {
 		userDisplayName: `${firstName} ${lastName}`,
 		userID: crypto.getRandomValues(new Uint8Array(HANDLE_BYTES)),
 		attestationType: "none",
+		preferredAuthenticatorType: "localDevice",
 		authenticatorSelection: { residentKey: "required", userVerification: "required" },
 		timeout: CEREMONY_SECONDS * 1000,
 	});

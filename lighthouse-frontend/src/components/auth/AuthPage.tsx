@@ -21,13 +21,12 @@ const AuthPage = () => {
   const { login, register } = useAuth();
   const navigate = useNavigate();
 
-  const handleSignIn = async (event: React.FormEvent) => {
-    event.preventDefault();
+  const handleSignIn = async (useOtherDevice = false) => {
     setError(null);
     setIsSubmitting(true);
 
     try {
-      await login();
+      await login(useOtherDevice);
       navigate('/lighthouse');
     } catch (caughtError: unknown) {
       setError(getErrorMessage(caughtError, 'Passkey sign-in failed. Please try again.'));
@@ -144,23 +143,32 @@ const AuthPage = () => {
             ) : null}
 
             {activeTab === 'signin' ? (
-              <form onSubmit={handleSignIn} className="space-y-6">
+              <div className="space-y-4">
                 <div className="app-panel p-5">
-                  <h3 className="font-bold text-faros-navy">Use your passkey</h3>
+                  <h3 className="font-bold text-faros-navy">Sign in on this device</h3>
                   <p className="app-copy mt-2 text-sm">
-                    Your browser will show the passkeys saved for Faros. Choose one
-                    and confirm with your device.
+                    Choose a Faros passkey saved in this browser or synced with your
+                    password manager. Confirm with your fingerprint, face, or screen lock.
                   </p>
                 </div>
                 <button
-                  type="submit"
+                  type="button"
+                  onClick={() => handleSignIn()}
                   disabled={isSubmitting || !passkeysAreSupported}
                   className="app-button-primary w-full"
                 >
                   <FingerPrintIcon className="h-5 w-5" aria-hidden="true" />
-                  {isSubmitting ? 'Waiting for your passkey...' : 'Continue with a passkey'}
+                  {isSubmitting ? 'Waiting for your passkey...' : 'Use a passkey on this device'}
                 </button>
-              </form>
+                <button
+                  type="button"
+                  onClick={() => handleSignIn(true)}
+                  disabled={isSubmitting || !passkeysAreSupported}
+                  className="w-full py-2 text-sm font-semibold text-faros-teal hover:underline disabled:opacity-50"
+                >
+                  Use another device or security key
+                </button>
+              </div>
             ) : (
               <form onSubmit={handleRegister} className="space-y-5">
                 <div className="grid grid-cols-2 gap-4">
@@ -216,8 +224,8 @@ const AuthPage = () => {
                 </div>
 
                 <p className="app-copy text-sm">
-                  Next, your device will ask where to save the passkey. No password
-                  will be created.
+                  Save your passkey on this device using your browser or password manager.
+                  Confirm with your fingerprint, face, or screen lock.
                 </p>
 
                 <button

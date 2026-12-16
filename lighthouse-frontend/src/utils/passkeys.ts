@@ -30,7 +30,35 @@ interface RegistrationProfile {
 
 export const passkeysAreSupported = browserSupportsWebAuthn();
 
-export const signInWithPasskey = async (): Promise<User> => {
+// Immediate UI fails without a QR prompt when no local passkey is available.
+// Never retry a dismissed local prompt with the cross-device picker.
+const authenticateHere = async (options: AuthenticationOptionsJSON) => {
+  const capabilities = await PublicKeyCredential.getClientCapabilities?.().catch(() => undefined);
+  if (capabilities?.immediateGet && typeof PublicKeyCredential.parseRequestOptionsFromJSON === 'function') {
+    const request = {
+      uiMode: 'immediate',
+      publicKey: PublicKeyCredential.parseRequestOptionsFromJSON(options),
+    };
+    try {
+      const credential = await navigator.credentials.get(request);
+      if (credential instanceof PublicKeyCredential) return credential.toJSON();
+    } catch (error) {
+      if (!isCanceledPasskeyRequest(error)) throw error;
+    }
+    throw new Error('No passkey was selected. Check that your Faros passkey is saved or synced to this browser.');
+  }
+
+  // Older browsers control the picker. Prefer the platform authenticator.
+  const local = await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable?.()
+    .catch(() => undefined);
+  if (local === false) {
+    throw new Error('This browser has no built-in authenticator available. Enable a screen lock or choose another passkey.');
+  }
+  const optionsJSON: AuthenticationOptionsJSON = { ...options, hints: ['client-device'] };
+  return startAuthentication({ optionsJSON });
+};
+
+export const signInWithPasskey = async (useOtherDevice = false): Promise<User> => {
   requirePasskeySupport();
 
   const options = await requestJSON<CeremonyOptions<AuthenticationOptionsJSON>>(
@@ -39,7 +67,9 @@ export const signInWithPasskey = async (): Promise<User> => {
   );
 
   const authentication = await runPasskeyCeremony(() =>
-    startAuthentication({ optionsJSON: options.public_key }),
+    useOtherDevice
+      ? startAuthentication({ optionsJSON: options.public_key })
+      : authenticateHere(options.public_key),
   );
 
   const { user } = await requestJSON<AuthResponse>('/auth/passkey/login', {

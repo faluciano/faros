@@ -64,6 +64,18 @@ const signIn = async (passkey: TestPasskey) => {
 };
 
 describe("passkeys", () => {
+	it("requests a discoverable, verified passkey on this device", async () => {
+		const registration = await startRegistration("local@example.com");
+		const options = registration.body.public_key;
+		assert.deepEqual(options.hints, ["client-device"]);
+		assert.equal(options.authenticatorSelection.authenticatorAttachment, "platform");
+		assert.equal(options.authenticatorSelection.residentKey, "required");
+		assert.equal(options.authenticatorSelection.userVerification, "required");
+		const login = await call("POST", "/auth/passkey/login/options");
+		assert.equal(login.body.public_key.userVerification, "required");
+		assert.deepEqual(login.body.public_key.allowCredentials ?? [], []);
+	});
+
 	it("registers a user and signs them in with the same passkey", async () => {
 		const { passkey, token, user } = await register("Ada@Example.com");
 		const me = await call("GET", "/auth/me", { token });

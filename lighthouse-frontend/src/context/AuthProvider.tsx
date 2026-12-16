@@ -31,8 +31,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     };
   }, []);
 
-  const login = useCallback(async () => {
-    setUser(await signInWithPasskey());
+  const login = useCallback(async (useOtherDevice = false) => {
+    setUser(await signInWithPasskey(useOtherDevice));
   }, []);
 
   const register = useCallback(async (email: string, firstName: string, lastName: string) => {
